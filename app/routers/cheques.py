@@ -12,6 +12,7 @@ from app.security import get_db, get_current_user
 from app.models.models import User, Cheque, StateTransition, ChequeState, Signature
 from app.schemas import ChequeCreate, ChequeOut, ChequeDetail, ChequeListItem
 from app.crypto_utils import compute_cheque_hash
+from app.state_transition import apply_transition, InvalidTransition
 
 router = APIRouter(prefix="/cheques", tags=["cheques"])
 
@@ -85,14 +86,11 @@ def sign_cheque(
     )
     db.add(sig_row)
 
-    old_state = cheque.current_state
-    cheque.current_state = ChequeState.created
-    db.add(StateTransition(
-        cheque_id=cheque.id, from_state=old_state.value, to_state="created",
-        actor_id=current_user.id, reason="Signed",
-    ))
-    db.commit()
-    db.refresh(cheque)
+    try:
+        apply_transition(db, cheque, ChequeState.created, current_user.id, "Signed")
+    except InvalidTransition:
+        raise HTTPException(400, f"Cannot sign a cheque in state {cheque.current_state.value}")
+    
     return cheque
 
 @router.get("", response_model=list[ChequeListItem])
@@ -145,16 +143,11 @@ def cancel_cheque(
         raise HTTPException(
             400, f"Cannot cancel a cheque in state {cheque.current_state.value}"
         )
+    try:
+        apply_transition(db, cheque, ChequeState.cancelled, current_user.id, payload.reason)
+    except InvalidTransition:
+        raise HTTPException(400, f"Cannot cancel a cheque in state {cheque.current_state.value}")
     
-    old_state = cheque.current_state
-    cheque.current_state = ChequeState.cancelled
-    db.add(StateTransition(
-        cheque_id=cheque.id,
-        from_state=old_state.value,
-        to_state="cancelled",
-        actor_id=current_user.id,
-        reason=payload.reason,
-    ))
     db.commit()
     db.refresh(cheque)
     return cheque
@@ -210,15 +203,9 @@ def encash_cheque(
             400, f"Cannot encash a cheque in state {cheque.current_state.value}"
         )
 
-    old_state = cheque.current_state
-    cheque.current_state = ChequeState.encashed
-    db.add(StateTransition(
-        cheque_id=cheque.id,
-        from_state=old_state.value,
-        to_state="encashed",
-        actor_id=current_user.id,
-        reason="Marked as encashed by payee",
-    ))
-    db.commit()
-    db.refresh(cheque)
+    try:
+        apply_transition(db, cheque, ChequeState.encashed, current_user.id,
+                     "Marked as encashed by payee")
+    except InvalidTransition:
+        raise HTTPException(400, f"Cannot encash a cheque in state {cheque.current_state.value}")
     return cheque

@@ -76,7 +76,7 @@ def test_sign_cheque_with_valid_signature(signed_up_drawer_with_key, payee):
     created = create_cheque(drawer, payee["phone"]).json()
 
     digest = compute_hash(created)
-    signature = drawer["private_key"].sign(digest, ec.ECDSA(hashes.SHA256()))
+    signature = drawer["private_key"].sign(digest)
 
     res = client.post(
         f"/cheques/{created['id']}/sign",
@@ -126,8 +126,8 @@ def test_sign_already_signed_cheque_rejected(signed_up_drawer_with_key, payee):
     drawer = signed_up_drawer_with_key
     created = create_cheque(drawer, payee["phone"]).json()
     digest = compute_hash(created)
-    signature = drawer["private_key"].sign(digest, ec.ECDSA(hashes.SHA256()))
-
+    signature = drawer["private_key"].sign(digest)
+    
     first = client.post(
         f"/cheques/{created['id']}/sign",
         json={"signature_hex": signature.hex()},

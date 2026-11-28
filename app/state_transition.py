@@ -1,6 +1,38 @@
 from sqlalchemy.orm import Session
 from app.models.models import Cheque, ChequeState, Invite, User
 from datetime import datetime
+from app.models.models import Cheque, ChequeState, Invite, User, StateTransition
+
+ALLOWED = {
+    ChequeState.pending_registration: {ChequeState.draft, ChequeState.cancelled},
+    ChequeState.draft: {ChequeState.created, ChequeState.cancelled},
+    ChequeState.created: {ChequeState.encashed, ChequeState.cancelled},
+    ChequeState.encashed: set(),
+    ChequeState.cancelled: set(),
+}
+
+
+
+class InvalidTransition(Exception):
+    pass
+
+
+
+def apply_transition(db: Session, cheque: Cheque, to_state: ChequeState,
+                     actor_id, reason: str | None = None) -> None:
+    from_state = cheque.current_state
+    if to_state not in ALLOWED[from_state]:
+        raise InvalidTransition(f"{from_state.value} -> {to_state.value}")
+    cheque.current_state = to_state
+    db.add(StateTransition(
+        cheque_id=cheque.id,
+        from_state=from_state.value,
+        to_state=to_state.value,
+        actor_id=actor_id,
+        reason=reason,
+    ))
+
+
 
 def resolve_pending_cheques_for_user(db: Session, user: User):
     """Called once, right after a new user is created. Finds any cheques
