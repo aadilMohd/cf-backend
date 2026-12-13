@@ -94,3 +94,15 @@ class Reminder(Base):
     recipient_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     threshold_days = Column(Integer, nullable=False)
     sent_at = Column(DateTime, default=datetime.utcnow)
+
+class OtpCode(Base):
+    __tablename__ = "otp_codes"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_token = Column(String, unique=True, nullable=False, index=True)
+    phone_number = Column(String, nullable=False, index=True)
+    code_hash = Column(String, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

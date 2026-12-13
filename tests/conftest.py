@@ -1,10 +1,11 @@
 import os
 
 # Must be set before app code is imported, so tests never touch the dev DB.
-os.environ["DATABASE_URL"] = "postgresql://postgres:postgres@localhost:5432/chequeflow_test"
+os.environ["DATABASE_URL"] = "postgresql://postgres:postgres@127.0.0.1:5432/chequeflow_test"
 os.environ.setdefault("JWT_SECRET", "test-secret")
 os.environ.setdefault("OTP_PROVIDER_API_KEY", "test")
 os.environ["ENVIRONMENT"] = "test"
+os.environ["OTP_RESEND_COOLDOWN_SECONDS"] = "0"
 
 import uuid
 
