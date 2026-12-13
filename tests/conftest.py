@@ -1,12 +1,51 @@
-import pytest
-import uuid
-from fastapi.testclient import TestClient
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives import hashes, serialization
+import os
 
+# Must be set before app code is imported, so tests never touch the dev DB.
+os.environ["DATABASE_URL"] = "postgresql://postgres:postgres@localhost:5432/chequeflow_test"
+os.environ.setdefault("JWT_SECRET", "test-secret")
+os.environ.setdefault("OTP_PROVIDER_API_KEY", "test")
+os.environ["ENVIRONMENT"] = "test"
+
+import uuid
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.core.database import engine
 from app.main import app
+from app.security import get_db
 
 client = TestClient(app)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _migrate_test_db():
+    """Bring the test database to the latest schema once per test run."""
+    command.upgrade(Config("alembic.ini"), "head")
+
+
+@pytest.fixture(autouse=True)
+def _db_rollback():
+    """Run every test inside a transaction that is rolled back afterwards.
+    Route-level db.commit() only releases a savepoint."""
+    conn = engine.connect()
+    trans = conn.begin()
+    session = Session(bind=conn, join_transaction_mode="create_savepoint")
+
+    def override_get_db():
+        yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    yield
+    session.close()
+    trans.rollback()
+    conn.close()
+    app.dependency_overrides.clear()
 
 
 def random_phone():
@@ -54,10 +93,9 @@ def payee():
 
 @pytest.fixture
 def keypair():
-    """A real ECDSA P-256 keypair for signing tests."""
-    private_key = ec.generate_private_key(ec.SECP256R1())
-    public_key = private_key.public_key()
-    pem = public_key.public_bytes(
+    """A real Ed25519 keypair for signing tests."""
+    private_key = Ed25519PrivateKey.generate()
+    pem = private_key.public_key().public_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     ).decode()

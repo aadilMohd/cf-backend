@@ -3,17 +3,19 @@ from pydantic import BaseModel
 import uuid
 import jwt, datetime
 from sqlalchemy.orm import Session
-from app.core.database import SessionLocal
 from app.models.models import User
-from app.state_transition import resolve_pending_cheques_for_user  # confirm filename matches
+from app.security import get_db
+from app.state_transition import resolve_pending_cheques_for_user
 from app.config import settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 otp_sessions = {}
 
+
 class OTPRequest(BaseModel):
     phone_number: str
+
 
 @router.post("/otp/request")
 def request_otp(payload: OTPRequest):
@@ -22,16 +24,11 @@ def request_otp(payload: OTPRequest):
     otp_sessions[session_token] = {"phone": payload.phone_number, "code": "123456"}
     return {"session_token": session_token}
 
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 class OTPVerify(BaseModel):
     session_token: str
     code: str
+
 
 @router.post("/otp/verify")
 def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
