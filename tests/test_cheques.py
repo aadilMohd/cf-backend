@@ -81,6 +81,8 @@ def test_sign_cheque_with_valid_signature(signed_up_drawer_with_key, payee):
         json={"signature_hex": signature.hex()},
         headers=auth_header(drawer),
     )
+    detail = client.get(f"/cheques/{created['id']}", headers=auth_header(drawer)).json()
+    assert len([t for t in detail["transitions"] if t["to_state"] == "created"]) == 1
     assert res.status_code == 200
     assert res.json()["current_state"] == "created"
 
@@ -229,3 +231,45 @@ def test_detail_includes_full_transition_history(drawer, payee):
     assert len(transitions) == 2  # created, then cancelled
     assert transitions[-1]["to_state"] == "cancelled"
     assert transitions[-1]["reason"] == "history check"
+
+# ---------- Registration path ----------
+
+def test_pending_cheque_resolves_when_payee_registers(drawer):
+    new_phone = random_phone()
+    created = create_cheque(drawer, new_phone).json()
+    assert created["current_state"] == "pending_registration"
+
+    new_user = register_user(new_phone)
+    assert new_user["is_new_user"] is True
+
+    body = client.get(f"/cheques/{created['id']}", headers=auth_header(drawer)).json()
+    assert body["current_state"] == "draft"
+    assert body["payee_id"] == new_user["user_id"]
+    assert "Payee registered" in [t["reason"] for t in body["transitions"]]
+
+
+# ---------- Cancel and encash ----------
+
+def test_cancel_writes_exactly_one_transition(drawer, payee):
+    cheque = create_cheque(drawer, payee["phone"]).json()
+    res = client.post(f"/cheques/{cheque['id']}/cancel",
+                      json={"reason": "Changed my mind"}, headers=auth_header(drawer))
+    assert res.status_code == 200
+
+    detail = client.get(f"/cheques/{cheque['id']}", headers=auth_header(drawer)).json()
+    cancelled = [t for t in detail["transitions"] if t["to_state"] == "cancelled"]
+    assert len(cancelled) == 1
+    assert cancelled[0]["reason"] == "Changed my mind"
+
+
+def test_cancel_twice_rejected(drawer, payee):
+    cheque = create_cheque(drawer, payee["phone"]).json()
+    client.post(f"/cheques/{cheque['id']}/cancel", json={}, headers=auth_header(drawer))
+    res = client.post(f"/cheques/{cheque['id']}/cancel", json={}, headers=auth_header(drawer))
+    assert res.status_code == 400
+
+
+def test_encash_requires_created_state(drawer, payee):
+    cheque = create_cheque(drawer, payee["phone"]).json()   # still draft
+    res = client.post(f"/cheques/{cheque['id']}/encash", headers=auth_header(payee))
+    assert res.status_code == 400
