@@ -1,8 +1,6 @@
 import json
 import hashlib
 from datetime import datetime, timedelta
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives import hashes
 
 from conftest import client, auth_header, random_phone, register_user
 

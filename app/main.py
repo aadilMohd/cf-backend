@@ -7,7 +7,6 @@ from app.models.models import User
 from app.security import get_current_user
 from app.remainders import check_and_send_reminders
 from app.push_notifications import send_push
-from app.routers import auth, cheques, users, invites
 
 # Database imports (uncomment if using automatic table creation on startup)
 # from app.database import engine, Base

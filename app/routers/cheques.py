@@ -4,8 +4,7 @@ from pydantic import BaseModel
 from uuid import UUID
 from typing import Literal
 
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import  serialization
 from cryptography.exceptions import InvalidSignature
 
 from app.security import get_db, get_current_user

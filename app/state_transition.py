@@ -1,5 +1,4 @@
 from sqlalchemy.orm import Session
-from app.models.models import Cheque, ChequeState, Invite, User
 from datetime import datetime
 from app.models.models import Cheque, ChequeState, Invite, User, StateTransition
 

@@ -2,7 +2,7 @@ from sqlalchemy import Column, String, DateTime, Integer, func, ForeignKey, Enum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 import uuid, enum
-from datetime import datetime, date
+from datetime import datetime
 from app.core.database import Base
 
 # class Party(Base):
