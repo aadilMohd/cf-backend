@@ -1,12 +1,12 @@
 import json
 import hashlib
-from datetime import datetime, timedelta
+from datetime import date, timedelta
 
 from conftest import client, auth_header, random_phone, register_user
 
 
 def future_date(days=14):
-    return (datetime.utcnow() + timedelta(days=days)).replace(microsecond=0).isoformat()
+   return (date.today() + timedelta(days=days)).isoformat()
 
 
 def create_cheque(drawer, payee_phone, amount=500000, memo="Test memo", due=None):

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Integer, func, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, String, DateTime, Date, Integer, func, ForeignKey, Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 import uuid, enum
@@ -29,7 +29,7 @@ class Cheque(Base):
 
     amount_paise = Column(Integer, nullable=False)  # integer paise, never float
     memo = Column(String, nullable=True)
-    due_date = Column(DateTime, nullable=False)
+    due_date = Column(Date, nullable=False)
 
     current_state = Column(SQLEnum(ChequeState), nullable=False, default=ChequeState.pending_registration)
     created_at = Column(DateTime, default=datetime.utcnow)

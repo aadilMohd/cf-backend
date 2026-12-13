@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.core.database import SessionLocal
 from app.models.models import Cheque, ChequeState, Reminder
@@ -7,24 +8,22 @@ from app.push_notifications import send_push
 
 logger = logging.getLogger(__name__)
 
+IST = ZoneInfo("Asia/Kolkata")
 THRESHOLDS = [1, 0]  # days before the due date: 1 = day before, 0 = due date
 
 
 def check_and_send_reminders():
     db = SessionLocal()
     try:
-        today = datetime.utcnow().date()
+        today = datetime.now(IST).date()
         for threshold in THRESHOLDS:
-            day_start = datetime.combine(today + timedelta(days=threshold), datetime.min.time())
-            day_end = day_start + timedelta(days=1)
-
+            target_date = today + timedelta(days=threshold)
             cheques = (
                 db.query(Cheque)
                 .filter(
                     Cheque.current_state == ChequeState.created,
                     Cheque.payee_id.isnot(None),
-                    Cheque.due_date >= day_start,
-                    Cheque.due_date < day_end,
+                    Cheque.due_date == target_date,
                 )
                 .all()
             )
@@ -36,8 +35,6 @@ def check_and_send_reminders():
                     logger.exception("Reminder failed for cheque %s", cheque.id)
     finally:
         db.close()
-
-
 def _remind(db, cheque, threshold):
     already_sent = (
         db.query(Reminder)

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, field_validator
 from uuid import UUID 
-from datetime import datetime
+from datetime import datetime,date
 
 class UserSearchResult(BaseModel):
     id: UUID
@@ -13,7 +13,7 @@ class ChequeCreate(BaseModel):
     payee_phone: str
     amount_paise: int
     memo: str | None = None
-    due_date: datetime
+    due_date: date
 
     @field_validator("amount_paise")
     @classmethod
@@ -29,7 +29,7 @@ class ChequeOut(BaseModel):
     payee_phone: str
     amount_paise: int
     memo: str | None
-    due_date: datetime
+    due_date: date
     current_state: str
     created_at: datetime
 
@@ -55,7 +55,7 @@ class ChequeDetail(BaseModel):
     payee_name: str | None
     amount_paise: int
     memo: str | None
-    due_date: datetime
+    due_date: date
     current_state: str
     created_at: datetime
     transitions: list[StateTransitionOut]
@@ -82,7 +82,7 @@ class ChequeListItem(BaseModel):
     payee_name: str | None = None
     drawer_name: str | None = None
     amount_paise: int
-    due_date: datetime
+    due_date: date
     current_state: str
     memo: str | None
 
