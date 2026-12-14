@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     otp_ttl_seconds: int = 300
     otp_max_attempts: int = 5
     otp_resend_cooldown_seconds: int = 60
+    access_token_minutes: int = 15
+    refresh_token_days: int = 30
 
     class Config:
         env_file = ".env"

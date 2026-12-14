@@ -4,13 +4,13 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.models import OtpCode, User
+from app.models.models import OtpCode, User, UserSession
+from app.tokens import hash_refresh, start_session, token_response
 from app.security import get_db
 from app.state_transition import resolve_pending_cheques_for_user
 
@@ -65,6 +65,7 @@ def request_otp(payload: OTPRequest, db: Session = Depends(get_db)):
 class OTPVerify(BaseModel):
     session_token: str
     code: str
+    device_name : str | None = None
 
 
 @router.post("/otp/verify")
@@ -96,9 +97,34 @@ def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
         resolve_pending_cheques_for_user(db, user)
         db.commit()
 
-    token = jwt.encode(
-        {"sub": str(user.id), "exp": datetime.now(timezone.utc) + timedelta(days=30)},
-        settings.jwt_secret,
-        algorithm="HS256",
-    )
-    return {"access_token": token, "user_id": str(user.id), "is_new_user": is_new_user}
+    session, refresh = start_session(db, user, payload.device_name)
+    db.commit()
+    return {**token_response(user, session, refresh), "is_new_user": is_new_user}
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+@router.post("/refresh")
+def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    h = hash_refresh(payload.refresh_token)
+
+    session = db.query(UserSession).filter(UserSession.refresh_hash == h).first()
+    if not session:
+        # An old token being replayed means it was copied: kill that session.
+        reused = db.query(UserSession).filter(UserSession.previous_refresh_hash == h).first()
+        if reused and not reused.revoked_at:
+            reused.revoked_at = now
+            db.commit()
+        raise HTTPException(401, "Invalid refresh token")
+    if session.revoked_at or session.expires_at < now:
+        raise HTTPException(401, "Session expired")
+
+    user = db.get(User, session.user_id)
+    new_refresh = secrets.token_urlsafe(48)
+    session.previous_refresh_hash = session.refresh_hash
+    session.refresh_hash = hash_refresh(new_refresh)
+    session.last_seen_at = now
+    db.commit()
+    return token_response(user, session, new_refresh)

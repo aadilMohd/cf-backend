@@ -73,6 +73,7 @@ def register_user(phone: str):
         "access_token": data["access_token"],
         "user_id": data["user_id"],
         "is_new_user": data["is_new_user"],
+        "refresh_token": data["refresh_token"],
     }
 
 

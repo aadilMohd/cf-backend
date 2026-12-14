@@ -1,4 +1,4 @@
-from conftest import client, random_phone, register_user
+from conftest import client, random_phone
 from app.config import settings
 
 
