@@ -3,6 +3,7 @@ import hmac
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -10,9 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.models import OtpCode, User, UserSession
-from app.tokens import hash_refresh, start_session, token_response
-from app.security import get_db
+from app.security import get_current_session, get_current_user, get_db
 from app.state_transition import resolve_pending_cheques_for_user
+from app.tokens import hash_refresh, start_session, token_response
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -65,7 +66,7 @@ def request_otp(payload: OTPRequest, db: Session = Depends(get_db)):
 class OTPVerify(BaseModel):
     session_token: str
     code: str
-    device_name : str | None = None
+    device_name: str | None = None
 
 
 @router.post("/otp/verify")
@@ -101,6 +102,7 @@ def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
     db.commit()
     return {**token_response(user, session, refresh), "is_new_user": is_new_user}
 
+
 class RefreshRequest(BaseModel):
     refresh_token: str
 
@@ -128,3 +130,84 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)):
     session.last_seen_at = now
     db.commit()
     return token_response(user, session, new_refresh)
+
+
+@router.post("/logout")
+def logout(
+    session: UserSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+):
+    session.revoked_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"status": "ok"}
+
+
+@router.post("/logout-all")
+def logout_all(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+    (
+        db.query(UserSession)
+        .filter(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+        .update({UserSession.revoked_at: now})
+    )
+    db.commit()
+    return {"status": "ok"}
+
+
+class SessionOut(BaseModel):
+    id: UUID
+    device_name: str | None = None
+    created_at: datetime | None = None
+    last_seen_at: datetime | None = None
+    current: bool
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+def list_sessions(
+    user: User = Depends(get_current_user),
+    current: UserSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+    rows = (
+        db.query(UserSession)
+        .filter(
+            UserSession.user_id == user.id,
+            UserSession.revoked_at.is_(None),
+            UserSession.expires_at > now,
+        )
+        .order_by(UserSession.created_at.desc())
+        .all()
+    )
+    return [
+        SessionOut(
+            id=row.id,
+            device_name=row.device_name,
+            created_at=row.created_at,
+            last_seen_at=row.last_seen_at,
+            current=(row.id == current.id),
+        )
+        for row in rows
+    ]
+
+
+@router.delete("/sessions/{session_id}")
+def revoke_session(
+    session_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(UserSession)
+        .filter(UserSession.id == session_id, UserSession.user_id == user.id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Session not found")
+    if row.revoked_at is None:
+        row.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    return {"status": "ok"}
