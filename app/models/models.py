@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Date, Integer, func, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, String, DateTime, Date, Integer, func, ForeignKey,UniqueConstraint, Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 import uuid, enum
@@ -119,3 +119,33 @@ class UserSession(Base):
     last_seen_at = Column(DateTime(timezone=True), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+class Business(Base):
+    __tablename__ = "businesses"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    legal_name = Column(String, nullable=False)
+    trade_name = Column(String, nullable=True)
+    gstin = Column(String(15), unique=True, nullable=True)
+    pan = Column(String(10), nullable=True)
+    address_line = Column(String, nullable=True)
+    city = Column(String, nullable=True)
+    state = Column(String, nullable=True)
+    pincode = Column(String(6), nullable=True)
+    invoice_prefix = Column(String(6), nullable=False, default="INV")
+    default_terms_days = Column(Integer, nullable=False, default=30)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class BusinessMember(Base):
+    __tablename__ = "business_members"
+    __table_args__ = (UniqueConstraint("business_id", "user_id", name="uq_business_member"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id = Column(UUID(as_uuid=True), ForeignKey("businesses.id"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    role = Column(String, nullable=False, default="owner")      # owner, manager, accountant, staff
+    status = Column(String, nullable=False, default="active")   # active, deactivated
+    invited_by = Column(UUID(as_uuid=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
