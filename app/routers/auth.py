@@ -15,6 +15,7 @@ from app.models.models import OtpCode, User, UserSession
 from app.security import get_current_session, get_current_user, get_db
 from app.state_transition import resolve_pending_cheques_for_user
 from app.tokens import create_reauth_token, hash_refresh, start_session, token_response
+from app.ratelimit import rate_limit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -50,7 +51,7 @@ class OTPRequest(BaseModel):
     phone_number: str
 
 
-@router.post("/otp/request")
+@router.post("/otp/request",dependencies=[Depends(rate_limit("otp_request", 10, 60))])
 def request_otp(payload: OTPRequest, db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
 
@@ -86,7 +87,7 @@ class OTPVerify(BaseModel):
     device_name: str | None = None
 
 
-@router.post("/otp/verify")
+@router.post("/otp/verify", dependencies=[Depends(rate_limit("otp_verify", 20, 60))])
 def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
     otp = _consume_otp(db, payload.session_token, payload.code)
 
@@ -111,7 +112,7 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
-@router.post("/refresh")
+@router.post("/refresh", dependencies=[Depends(rate_limit("refresh", 30, 60))])
 def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
     h = hash_refresh(payload.refresh_token)

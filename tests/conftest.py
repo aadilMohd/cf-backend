@@ -7,6 +7,7 @@ os.environ.setdefault("OTP_PROVIDER_API_KEY", "test")
 os.environ["ENVIRONMENT"] = "test"
 os.environ["OTP_RESEND_COOLDOWN_SECONDS"] = "0"
 os.environ["STEP_UP_REQUIRED"] = "false"
+os.environ["RATE_LIMIT_ENABLED"] = "false"
 
 import uuid
 
