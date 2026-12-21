@@ -7,7 +7,7 @@ from alembic import context
 
 from app.config import settings
 from app.core.database import Base
-from app.models.models import User, Cheque, StateTransition, Signature, Reminder, Invite, OtpCode, UserSession
+from app.models.models import User, Cheque, StateTransition, Signature, Reminder, Invite, OtpCode, UserSession, Business, BusinessMember
 
 target_metadata = Base.metadata
 
