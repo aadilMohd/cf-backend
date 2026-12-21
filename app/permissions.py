@@ -15,6 +15,11 @@ PERMISSIONS: dict[str, set[str]] = {
     "members.view": {"owner", "manager"},
     "members.manage": {"owner"},
     "audit.view": {"owner", "manager", "accountant"},
+    "cheque.view": set(ROLES),
+    "cheque.create": {"owner", "manager", "accountant"},
+    "cheque.sign": {"owner"},
+    "cheque.cancel": {"owner", "manager"},
+    "cheque.encash": {"owner", "manager", "accountant"},
 }
 
 

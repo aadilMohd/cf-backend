@@ -219,7 +219,7 @@ def test_detail_hidden_from_unrelated_user(drawer, payee):
     created = create_cheque(drawer, payee["phone"]).json()
     unrelated = register_user(random_phone())
     res = client.get(f"/cheques/{created['id']}", headers=auth_header(unrelated))
-    assert res.status_code == 403
+    assert res.status_code == 404
 
 
 def test_detail_includes_full_transition_history(drawer, payee):

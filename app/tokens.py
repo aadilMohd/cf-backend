@@ -15,10 +15,23 @@ def hash_refresh(token: str) -> str:
 def create_access_token(user_id, session_id) -> str:
     now = datetime.now(timezone.utc)
     claims = {
+        "typ": "access",
         "sub": str(user_id),
         "sid": str(session_id),
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_minutes),
+    }
+    return jwt.encode(claims, settings.jwt_secret, algorithm="HS256")
+
+
+def create_reauth_token(user_id, session_id) -> str:
+    now = datetime.now(timezone.utc)
+    claims = {
+        "typ": "reauth",
+        "sub": str(user_id),
+        "sid": str(session_id),
+        "iat": now,
+        "exp": now + timedelta(seconds=settings.reauth_ttl_seconds),
     }
     return jwt.encode(claims, settings.jwt_secret, algorithm="HS256")
 
