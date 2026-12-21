@@ -1,32 +1,74 @@
-from fastapi import Depends, FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+import re
+from contextlib import asynccontextmanager
+
 from apscheduler.schedulers.background import BackgroundScheduler
+from fastapi import Depends, FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import settings
 from app.models.models import User
-from app.security import get_current_user
-from app.remainders import check_and_send_reminders
 from app.push_notifications import send_push
+from app.remainders import check_and_send_reminders
+from app.routers import auth, businesses, cheques, invites, members, users
+from app.security import get_current_user
 
-# Database imports (uncomment if using automatic table creation on startup)
-# from app.database import engine, Base
-# Base.metadata.create_all(bind=engine)
+scheduler = BackgroundScheduler()
 
-# Import all API routers
-from app.routers import auth, cheques, users, invites, businesses, members
 
-app = FastAPI(title="ChequeFlow Engine", version="1.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.environment != "test":
+        scheduler.add_job(
+            check_and_send_reminders, "interval", hours=1,
+            max_instances=1, coalesce=True, id="cheque-reminders", replace_existing=True,
+        )
+        scheduler.start()
+    yield
+    if scheduler.running:
+        scheduler.shutdown(wait=False)
 
-# Enable CORS (allows frontend applications to communicate with this backend)
+
+app = FastAPI(title="ChequeFlow Engine", version="1.0", lifespan=lifespan)
+
+if settings.environment in ("dev", "test"):
+    cors = {"allow_origin_regex": r"https?://(localhost|127\.0\.0\.1)(:\d+)?"}
+else:
+    cors = {"allow_origins": settings.cors_origin_list}
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "X-Business-Id", "X-Reauth-Token", "Idempotency-Key"],
+    **cors,
 )
 
-# Register API routers
+_CODE_RE = re.compile(r"^[a-z][a-z_]*$")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    detail = exc.detail
+    code = detail if isinstance(detail, str) and _CODE_RE.match(detail) else f"http_{exc.status_code}"
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": detail, "code": code},
+        headers=getattr(exc, "headers", None),
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(exc.errors()), "code": "validation_error"},
+    )
+
+
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(cheques.router)
@@ -39,22 +81,7 @@ app.include_router(members.router)
 def read_root():
     return {"status": "ChequeFlow Core Engine Running"}
 
-scheduler = BackgroundScheduler()
 
-@app.on_event("startup")
-def start_scheduler():
-    scheduler.add_job(
-        check_and_send_reminders, "interval", hours=1,
-        max_instances=1, coalesce=True, id="cheque-reminders",
-    )
-    scheduler.start()
-
-@app.on_event("shutdown")
-def stop_scheduler():
-    scheduler.shutdown(wait=False)
-
-
-# TEMPORARY: delete both before the pilot
 if settings.environment == "dev":
     @app.post("/_debug/trigger-reminders")
     def debug_trigger_reminders(_: User = Depends(get_current_user)):

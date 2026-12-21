@@ -4,6 +4,7 @@ from sqlalchemy.orm import relationship
 import uuid, enum
 from datetime import datetime
 from app.core.database import Base
+from app.core.clock import utcnow
 
 # class Party(Base):
 #     __tablename__ = "parties"
@@ -32,7 +33,7 @@ class Cheque(Base):
     due_date = Column(Date, nullable=False)
 
     current_state = Column(SQLEnum(ChequeState), nullable=False, default=ChequeState.pending_registration)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
 
     drawer = relationship("User", foreign_keys=[drawer_id])
     payee = relationship("User", foreign_keys=[payee_id])
@@ -49,7 +50,7 @@ class StateTransition(Base):
     to_state = Column(String, nullable=False)
     actor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     reason = Column(String, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
 
 class User(Base):
     __tablename__ = "users"
@@ -74,7 +75,7 @@ class Signature(Base):
     signature_value = Column(String, nullable=False)   # hex-encoded signature bytes
     public_key_used = Column(String, nullable=False)   # snapshot of the key at signing time — see note below
 
-    signed_at = Column(DateTime, default=datetime.utcnow)
+    signed_at = Column(DateTime(timezone=True), default=utcnow)
 
     cheque = relationship("Cheque")
     signer = relationship("User")
@@ -85,9 +86,8 @@ class Invite(Base):
     id = Column(UUID(as_uuid=True), primary_key = True, default = uuid.uuid4)
     cheque_id = Column(UUID(as_uuid=True), ForeignKey("cheques.id"), nullable=False)
     phone_number = Column(String, nullable=False, index=True)
-    sent_at = Column(DateTime, default=datetime.utcnow)
-    claimed_at = Column(DateTime, nullable=True)
-
+    sent_at = Column(DateTime(timezone=True), default=utcnow)
+    claimed_at = Column(DateTime(timezone=True), default=utcnow)
     cheque = relationship("Cheque")
 
 class Reminder(Base):
@@ -96,8 +96,7 @@ class Reminder(Base):
     cheque_id = Column(UUID(as_uuid=True), ForeignKey("cheques.id"), nullable=False)
     recipient_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     threshold_days = Column(Integer, nullable=False)
-    sent_at = Column(DateTime, default=datetime.utcnow)
-
+    sent_at = Column(DateTime(timezone=True), default=utcnow)
 class OtpCode(Base):
     __tablename__ = "otp_codes"
 
