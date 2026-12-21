@@ -37,6 +37,9 @@ class Cheque(Base):
     drawer = relationship("User", foreign_keys=[drawer_id])
     payee = relationship("User", foreign_keys=[payee_id])
 
+    drawer_business_id = Column(UUID(as_uuid=True), ForeignKey("businesses.id"), nullable=False, index=True)
+    payee_business_id = Column(UUID(as_uuid=True), ForeignKey("businesses.id"), nullable=True, index=True)
+
 class StateTransition(Base):
     __tablename__ = "state_transitions"
 

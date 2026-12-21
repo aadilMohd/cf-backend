@@ -115,3 +115,33 @@ def signed_up_drawer_with_key(drawer, keypair):
     )
     assert res.status_code == 200
     return {**drawer, **keypair}
+
+@pytest.fixture(autouse=True)
+def _no_sms(monkeypatch):
+    async def fake_sms(phone, message):
+        return True
+
+    monkeypatch.setattr("app.routers.invites.send_sms", fake_sms)
+    monkeypatch.setattr("app.routers.members.send_sms", fake_sms)
+
+
+def business_id(user):
+    return client.get("/businesses/me", headers=auth_header(user)).json()[0]["id"]
+
+
+def second_business(user, name="Second Co"):
+    res = client.post("/businesses", json={"legal_name": name}, headers=auth_header(user))
+    assert res.status_code == 201
+    return res.json()["id"]
+
+
+def join_business(owner, role):
+    """A new user joins the owner's first business with the given role."""
+    member = register_user(random_phone())
+    bid = business_id(owner)
+    inv = client.post(f"/businesses/{bid}/members/invite",
+                      json={"phone_number": member["phone"], "role": role},
+                      headers=auth_header(owner)).json()
+    res = client.post(f"/member-invites/{inv['id']}/accept", headers=auth_header(member))
+    assert res.status_code == 200
+    return member

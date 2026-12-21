@@ -48,6 +48,7 @@ def resolve_pending_cheques_for_user(db: Session, user: User):
 
     for cheque in pending:
         cheque.payee_id = user.id
+        cheque.payee_business_id = business.id
         apply_transition(
             db, cheque, ChequeState.draft,
             actor_id=user.id,  # the resolving event is triggered by the payee joining

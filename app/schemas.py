@@ -32,6 +32,8 @@ class ChequeOut(BaseModel):
     due_date: date
     current_state: str
     created_at: datetime
+    drawer_business_id: UUID
+    payee_business_id: UUID | None = None
 
     class Config:
         from_attributes = True
@@ -59,6 +61,8 @@ class ChequeDetail(BaseModel):
     current_state: str
     created_at: datetime
     transitions: list[StateTransitionOut]
+    drawer_business_id: UUID
+    payee_business_id: UUID | None = None
 
     class Config:
         from_attributes = True

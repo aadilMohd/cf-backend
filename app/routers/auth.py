@@ -96,8 +96,8 @@ def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
         db.add(user)
         db.commit()
         db.refresh(user)
-        resolve_pending_cheques_for_user(db, user)
-        create_personal_business(db, user)
+        business = create_personal_business(db, user)
+        resolve_pending_cheques_for_user(db, user, business)
         db.commit()
 
     session, refresh = start_session(db, user, payload.device_name)
