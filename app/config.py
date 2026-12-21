@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     otp_resend_cooldown_seconds: int = 60
     access_token_minutes: int = 15
     refresh_token_days: int = 30
+    member_invite_ttl_days: int = 7
 
     class Config:
         env_file = ".env"

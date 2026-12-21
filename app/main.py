@@ -13,7 +13,7 @@ from app.push_notifications import send_push
 # Base.metadata.create_all(bind=engine)
 
 # Import all API routers
-from app.routers import auth, cheques, users, invites, businesses
+from app.routers import auth, cheques, users, invites, businesses, members
 
 app = FastAPI(title="ChequeFlow Engine", version="1.0")
 
@@ -32,6 +32,7 @@ app.include_router(users.router)
 app.include_router(cheques.router)
 app.include_router(invites.router)
 app.include_router(businesses.router)
+app.include_router(members.router)
 
 
 @app.get("/")

@@ -149,3 +149,16 @@ class BusinessMember(Base):
     status = Column(String, nullable=False, default="active")   # active, deactivated
     invited_by = Column(UUID(as_uuid=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+class BusinessInvite(Base):
+    __tablename__ = "business_invites"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id = Column(UUID(as_uuid=True), ForeignKey("businesses.id"), nullable=False, index=True)
+    phone_number = Column(String, nullable=False, index=True)
+    role = Column(String, nullable=False)
+    invited_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    status = Column(String, nullable=False, default="pending")  # pending, accepted, declined, cancelled
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    responded_at = Column(DateTime(timezone=True), nullable=True)

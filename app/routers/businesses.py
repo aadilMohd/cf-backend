@@ -7,23 +7,11 @@ from sqlalchemy.orm import Session
 from app.business_schemas import BusinessCreate, BusinessOut, BusinessUpdate
 from app.models.models import Business, BusinessMember, User
 from app.security import get_current_user, get_db
+from app.permissions import require_permission
 
 router = APIRouter(prefix="/businesses", tags=["businesses"])
 
 NON_NULLABLE = {"legal_name", "invoice_prefix", "default_terms_days"}
-
-
-def _member(db: Session, user_id, business_id) -> BusinessMember | None:
-    return (
-        db.query(BusinessMember)
-        .filter(
-            BusinessMember.business_id == business_id,
-            BusinessMember.user_id == user_id,
-            BusinessMember.status == "active",
-        )
-        .first()
-    )
-
 
 def _out(business: Business, role: str) -> BusinessOut:
     out = BusinessOut.model_validate(business)
@@ -71,12 +59,9 @@ def create_business(
 @router.get("/{business_id}", response_model=BusinessOut)
 def get_business(
     business_id: UUID,
-    user: User = Depends(get_current_user),
+    member: BusinessMember = Depends(require_permission("business.view")),
     db: Session = Depends(get_db),
 ):
-    member = _member(db, user.id, business_id)
-    if not member:
-        raise HTTPException(404, "Business not found")
     return _out(db.get(Business, business_id), member.role)
 
 
@@ -84,15 +69,9 @@ def get_business(
 def update_business(
     business_id: UUID,
     payload: BusinessUpdate,
-    user: User = Depends(get_current_user),
+    member: BusinessMember = Depends(require_permission("business.edit")),
     db: Session = Depends(get_db),
 ):
-    member = _member(db, user.id, business_id)
-    if not member:
-        raise HTTPException(404, "Business not found")
-    if member.role != "owner":
-        raise HTTPException(403, "Only the owner can edit the business")
-
     business = db.get(Business, business_id)
     data = {
         k: v for k, v in payload.model_dump(exclude_unset=True).items()
