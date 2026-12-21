@@ -14,6 +14,7 @@ from app.models.models import OtpCode, User, UserSession
 from app.security import get_current_session, get_current_user, get_db
 from app.state_transition import resolve_pending_cheques_for_user
 from app.tokens import hash_refresh, start_session, token_response
+from app.business_service import create_personal_business
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -96,6 +97,7 @@ def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
         resolve_pending_cheques_for_user(db, user)
+        create_personal_business(db, user)
         db.commit()
 
     session, refresh = start_session(db, user, payload.device_name)

@@ -74,4 +74,4 @@ def test_my_list_only_contains_my_businesses():
     theirs = register_user(random_phone())
     _create(theirs, legal_name="Their Company")
     names = [b["legal_name"] for b in client.get("/businesses/me", headers=auth_header(mine)).json()]
-    assert "Their Company" not in namess
+    assert "Their Company" not in names
