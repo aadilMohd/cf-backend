@@ -1,10 +1,17 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from app.security import get_db, get_current_user
-from app.models import User, Cheque, StateTransition, ChequeState
-from app.schemas import ChequeCreate, ChequeOut
-from fastapi import Query
+from pydantic import BaseModel
+from uuid import UUID
 from typing import Literal
+
+from cryptography.hazmat.primitives import  serialization
+from cryptography.exceptions import InvalidSignature
+
+from app.security import get_db, get_current_user
+from app.models.models import User, Cheque, StateTransition, ChequeState, Signature
+from app.schemas import ChequeCreate, ChequeOut, ChequeDetail, ChequeListItem
+from app.crypto_utils import compute_cheque_hash
+from app.state_transition import apply_transition, InvalidTransition
 
 router = APIRouter(prefix="/cheques", tags=["cheques"])
 
@@ -65,7 +72,7 @@ def sign_cheque(
     signature_bytes = bytes.fromhex(payload.signature_hex)
 
     try:
-        public_key.verify(signature_bytes, expected_hash, ec.ECDSA(hashes.SHA256()))
+        public_key.verify(signature_bytes, expected_hash)
     except InvalidSignature:
         raise HTTPException(400, "Signature verification failed")
     
@@ -78,14 +85,11 @@ def sign_cheque(
     )
     db.add(sig_row)
 
-    old_state = cheque.current_state
-    cheque.current_state = ChequeState.created
-    db.add(StateTransition(
-        cheque_id=cheque.id, from_state=old_state.value, to_state="created",
-        actor_id=current_user.id, reason="Signed",
-    ))
-    db.commit()
-    db.refresh(cheque)
+    try:
+        apply_transition(db, cheque, ChequeState.created, current_user.id, "Signed")
+    except InvalidTransition:
+        raise HTTPException(400, f"Cannot sign a cheque in state {cheque.current_state.value}")
+    
     return cheque
 
 @router.get("", response_model=list[ChequeListItem])
@@ -134,20 +138,15 @@ def cancel_cheque(
         raise HTTPException(404, "Cheque not found")
     if cheque.drawer_id != current_user.id:
         raise HTTPException(403, "Only the drawer can cancel this cheque")
-    if cheque.current_state not in (ChequeState.draft, ChequeState.created):
+    if cheque.current_state not in (ChequeState.draft, ChequeState.created,ChequeState.pending_registration):
         raise HTTPException(
             400, f"Cannot cancel a cheque in state {cheque.current_state.value}"
         )
-
-    old_state = cheque.current_state
-    cheque.current_state = ChequeState.cancelled
-    db.add(StateTransition(
-        cheque_id=cheque.id,
-        from_state=old_state.value,
-        to_state="cancelled",
-        actor_id=current_user.id,
-        reason=payload.reason,
-    ))
+    try:
+        apply_transition(db, cheque, ChequeState.cancelled, current_user.id, payload.reason)
+    except InvalidTransition:
+        raise HTTPException(400, f"Cannot cancel a cheque in state {cheque.current_state.value}")
+    
     db.commit()
     db.refresh(cheque)
     return cheque
@@ -186,3 +185,26 @@ def get_cheque_detail(
         created_at=cheque.created_at,
         transitions=transitions,
     )
+
+@router.post("/{cheque_id}/encash", response_model=ChequeOut)
+def encash_cheque(
+    cheque_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    cheque = db.query(Cheque).filter(Cheque.id == cheque_id).first()
+    if not cheque:
+        raise HTTPException(404, "Cheque not found")
+    if cheque.payee_id != current_user.id:
+        raise HTTPException(403, "Only the payee can mark this cheque as encashed")
+    if cheque.current_state != ChequeState.created:
+        raise HTTPException(
+            400, f"Cannot encash a cheque in state {cheque.current_state.value}"
+        )
+
+    try:
+        apply_transition(db, cheque, ChequeState.encashed, current_user.id,
+                     "Marked as encashed by payee")
+    except InvalidTransition:
+        raise HTTPException(400, f"Cannot encash a cheque in state {cheque.current_state.value}")
+    return cheque

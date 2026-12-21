@@ -1,11 +1,20 @@
-from pydantic_setting import BaseSettings
+from pydantic_settings import BaseSettings
+
 
 class Settings(BaseSettings):
     database_url: str
     jwt_secret: str
     otp_provider_api_key: str
+    use_real_otp: bool = False
+    environment: str = "dev"
+    otp_ttl_seconds: int = 300
+    otp_max_attempts: int = 5
+    otp_resend_cooldown_seconds: int = 60
+    access_token_minutes: int = 15
+    refresh_token_days: int = 30
 
     class Config:
-        env_file: ".env"
+        env_file = ".env"
 
-setting= Settings()
+
+settings = Settings()
