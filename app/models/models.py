@@ -1,8 +1,8 @@
-from sqlalchemy import Column, String, DateTime, Date, Integer, func, ForeignKey,UniqueConstraint, Enum as SQLEnum
+from sqlalchemy import Column, String, DateTime, Integer, func, ForeignKey, Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 import uuid, enum
-from datetime import datetime
+from datetime import datetime, date
 from app.core.database import Base
 
 # class Party(Base):
@@ -29,7 +29,7 @@ class Cheque(Base):
 
     amount_paise = Column(Integer, nullable=False)  # integer paise, never float
     memo = Column(String, nullable=True)
-    due_date = Column(Date, nullable=False)
+    due_date = Column(DateTime, nullable=False)
 
     current_state = Column(SQLEnum(ChequeState), nullable=False, default=ChequeState.pending_registration)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -52,13 +52,11 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default= uuid.uuid4)
-    name = Column(String, nullable=True)
     phone_number = Column(String,unique=True,nullable=False,index=True)
     # party_id = Column(UUID(as_uuid=True), ForeignKey("parties.id", ondelete="RESTRICT"))
     role = Column(String,nullable=False,default="owner")
     public_key = Column(String,nullable=True)
     created_at = Column(DateTime(timezone=True),server_default=func.now())
-    fcm_token = Column(String, nullable=True)
 
 class Signature(Base):
     __tablename__ = "signatures"
@@ -86,66 +84,3 @@ class Invite(Base):
     claimed_at = Column(DateTime, nullable=True)
 
     cheque = relationship("Cheque")
-
-class Reminder(Base):
-    __tablename__ = "reminders"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    cheque_id = Column(UUID(as_uuid=True), ForeignKey("cheques.id"), nullable=False)
-    recipient_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
-    threshold_days = Column(Integer, nullable=False)
-    sent_at = Column(DateTime, default=datetime.utcnow)
-
-class OtpCode(Base):
-    __tablename__ = "otp_codes"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    session_token = Column(String, unique=True, nullable=False, index=True)
-    phone_number = Column(String, nullable=False, index=True)
-    code_hash = Column(String, nullable=False)
-    expires_at = Column(DateTime(timezone=True), nullable=False)
-    attempts = Column(Integer, nullable=False, default=0)
-    consumed_at = Column(DateTime(timezone=True), nullable=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-
-class UserSession(Base):
-    __tablename__ = "user_sessions"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
-    refresh_hash = Column(String, nullable=False, index=True)
-    previous_refresh_hash = Column(String, nullable=True, index=True)
-    device_name = Column(String, nullable=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    last_seen_at = Column(DateTime(timezone=True), nullable=True)
-    expires_at = Column(DateTime(timezone=True), nullable=False)
-    revoked_at = Column(DateTime(timezone=True), nullable=True)
-
-class Business(Base):
-    __tablename__ = "businesses"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    legal_name = Column(String, nullable=False)
-    trade_name = Column(String, nullable=True)
-    gstin = Column(String(15), unique=True, nullable=True)
-    pan = Column(String(10), nullable=True)
-    address_line = Column(String, nullable=True)
-    city = Column(String, nullable=True)
-    state = Column(String, nullable=True)
-    pincode = Column(String(6), nullable=True)
-    invoice_prefix = Column(String(6), nullable=False, default="INV")
-    default_terms_days = Column(Integer, nullable=False, default=30)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-
-
-class BusinessMember(Base):
-    __tablename__ = "business_members"
-    __table_args__ = (UniqueConstraint("business_id", "user_id", name="uq_business_member"),)
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    business_id = Column(UUID(as_uuid=True), ForeignKey("businesses.id"), nullable=False, index=True)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
-    role = Column(String, nullable=False, default="owner")      # owner, manager, accountant, staff
-    status = Column(String, nullable=False, default="active")   # active, deactivated
-    invited_by = Column(UUID(as_uuid=True), nullable=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())

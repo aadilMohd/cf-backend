@@ -1,117 +1,49 @@
-import os
-
-# Must be set before app code is imported, so tests never touch the dev DB.
-os.environ["DATABASE_URL"] = "postgresql://postgres:postgres@127.0.0.1:5432/chequeflow_test"
-os.environ.setdefault("JWT_SECRET", "test-secret")
-os.environ.setdefault("OTP_PROVIDER_API_KEY", "test")
-os.environ["ENVIRONMENT"] = "test"
-os.environ["OTP_RESEND_COOLDOWN_SECONDS"] = "0"
-
-import uuid
-
 import pytest
-from alembic import command
-from alembic.config import Config
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
-
-from app.core.database import engine
 from app.main import app
-from app.security import get_db
-
-client = TestClient(app)
-
-
-@pytest.fixture(scope="session", autouse=True)
-def _migrate_test_db():
-    """Bring the test database to the latest schema once per test run."""
-    command.upgrade(Config("alembic.ini"), "head")
-
-
-@pytest.fixture(autouse=True)
-def _db_rollback():
-    """Run every test inside a transaction that is rolled back afterwards.
-    Route-level db.commit() only releases a savepoint."""
-    conn = engine.connect()
-    trans = conn.begin()
-    session = Session(bind=conn, join_transaction_mode="create_savepoint")
-
-    def override_get_db():
-        yield session
-
-    app.dependency_overrides[get_db] = override_get_db
-    yield
-    session.close()
-    trans.rollback()
-    conn.close()
-    app.dependency_overrides.clear()
-
-
-def random_phone():
-    """Generates a unique fake Indian-format phone number per test."""
-    return "+91" + str(uuid.uuid4().int)[:10]
-
-
-def register_user(phone: str):
-    """Runs a phone number through the real OTP request/verify flow.
-    Relies on the hardcoded dev OTP code '123456' — update here if
-    USE_REAL_OTP is ever flipped on for this test environment."""
-    req = client.post("/auth/otp/request", json={"phone_number": phone})
-    assert req.status_code == 200
-    session_token = req.json()["session_token"]
-
-    verify = client.post("/auth/otp/verify", json={
-        "session_token": session_token,
-        "code": "123456",
-    })
-    assert verify.status_code == 200
-    data = verify.json()
-    return {
-        "phone": phone,
-        "access_token": data["access_token"],
-        "user_id": data["user_id"],
-        "is_new_user": data["is_new_user"],
-        "refresh_token": data["refresh_token"],
-    }
-
-
-def auth_header(user):
-    return {"Authorization": f"Bearer {user['access_token']}"}
-
+from app.database import Base, SessionLocal, engine
+from app.models import User
+import jwt
+from app.config import settings
 
 @pytest.fixture
-def drawer():
-    """A fresh registered user acting as the cheque drawer."""
-    return register_user(random_phone())
-
-
-@pytest.fixture
-def payee():
-    """A fresh registered user acting as the cheque payee."""
-    return register_user(random_phone())
-
+def client():
+    Base.metadata.create_all(bind=engine)  # spin up test schema
+    yield TestClient(app)
+    Base.metadata.drop_all(bind=engine)    # tear down after each test
 
 @pytest.fixture
-def keypair():
-    """A real Ed25519 keypair for signing tests."""
-    private_key = Ed25519PrivateKey.generate()
-    pem = private_key.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode()
-    return {"private_key": private_key, "public_key_pem": pem}
-
+def test_user():
+    db = SessionLocal()
+    user = User(phone_number="+919999999999", name="Test User")
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    yield user
+    db.close()
 
 @pytest.fixture
-def signed_up_drawer_with_key(drawer, keypair):
-    """A drawer with a public key already uploaded — the common
-    precondition for every signing test."""
-    res = client.put(
-        "/users/me/public-key",
-        json={"public_key_pem": keypair["public_key_pem"]},
-        headers=auth_header(drawer),
+def auth_headers(test_user):
+    token = jwt.encode(
+        {"sub": str(test_user.id)},
+        settings.jwt_secret,
+        algorithm="HS256",
     )
-    assert res.status_code == 200
-    return {**drawer, **keypair}
+    return {"Authorization": f"Bearer {token}"}
+
+@pytest.fixture
+def pending_cheque(test_user):
+    db = SessionLocal()
+    cheque = Cheque(
+        drawer_id=test_user.id,
+        payee_id=None,
+        payee_phone="+919888888888",  # a number no test_user fixture uses
+        amount_paise=10000,
+        due_date=datetime.utcnow() + timedelta(days=7),
+        current_state=ChequeState.pending_registration,
+    )
+    db.add(cheque)
+    db.commit()
+    db.refresh(cheque)
+    yield cheque
+    db.close()
