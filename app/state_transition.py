@@ -1,6 +1,8 @@
-from sqlalchemy.orm import Session
 from datetime import datetime
-from app.models.models import Cheque, ChequeState, Invite, User, StateTransition
+
+from sqlalchemy.orm import Session
+
+from app.models.models import Business, Cheque, ChequeState, Invite, StateTransition, User
 
 ALLOWED = {
     ChequeState.pending_registration: {ChequeState.draft, ChequeState.cancelled},
@@ -11,10 +13,8 @@ ALLOWED = {
 }
 
 
-
 class InvalidTransition(Exception):
     pass
-
 
 
 def apply_transition(db: Session, cheque: Cheque, to_state: ChequeState,
@@ -32,10 +32,10 @@ def apply_transition(db: Session, cheque: Cheque, to_state: ChequeState,
     ))
 
 
-
-def resolve_pending_cheques_for_user(db: Session, user: User):
-    """Called once, right after a new user is created. Finds any cheques
-    waiting on this phone number and links them to the new account."""
+def resolve_pending_cheques_for_user(db: Session, user: User, business: Business):
+    """Called once, right after a new user and their personal business are created.
+    Finds any cheques waiting on this phone number and links them to the new
+    account and business."""
     pending = (
         db.query(Cheque)
         .filter(

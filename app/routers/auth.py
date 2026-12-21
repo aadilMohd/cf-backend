@@ -9,12 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.business_service import create_personal_business
 from app.config import settings
 from app.models.models import OtpCode, User, UserSession
 from app.security import get_current_session, get_current_user, get_db
 from app.state_transition import resolve_pending_cheques_for_user
-from app.tokens import hash_refresh, start_session, token_response
-from app.business_service import create_personal_business
+from app.tokens import create_reauth_token, hash_refresh, start_session, token_response
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -28,6 +28,22 @@ def _new_code() -> str:
     if settings.environment in ("dev", "test"):
         return "123456"  # fixed code only outside production
     return f"{secrets.randbelow(10**6):06d}"
+
+
+def _consume_otp(db: Session, session_token: str, code: str) -> OtpCode:
+    now = datetime.now(timezone.utc)
+    otp = db.query(OtpCode).filter(OtpCode.session_token == session_token).first()
+    if not otp or otp.consumed_at or otp.expires_at < now:
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+    if otp.attempts >= settings.otp_max_attempts:
+        raise HTTPException(status_code=429, detail="Too many attempts. Request a new code.")
+    if not hmac.compare_digest(otp.code_hash, _hash_code(otp.session_token, code)):
+        otp.attempts += 1
+        db.commit()
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+    otp.consumed_at = now
+    db.commit()
+    return otp
 
 
 class OTPRequest(BaseModel):
@@ -72,21 +88,7 @@ class OTPVerify(BaseModel):
 
 @router.post("/otp/verify")
 def verify_otp(payload: OTPVerify, db: Session = Depends(get_db)):
-    now = datetime.now(timezone.utc)
-
-    otp = db.query(OtpCode).filter(OtpCode.session_token == payload.session_token).first()
-    if not otp or otp.consumed_at or otp.expires_at < now:
-        raise HTTPException(status_code=400, detail="Invalid or expired code")
-    if otp.attempts >= settings.otp_max_attempts:
-        raise HTTPException(status_code=429, detail="Too many attempts. Request a new code.")
-
-    if not hmac.compare_digest(otp.code_hash, _hash_code(otp.session_token, payload.code)):
-        otp.attempts += 1
-        db.commit()
-        raise HTTPException(status_code=400, detail="Invalid or expired code")
-
-    otp.consumed_at = now
-    db.commit()
+    otp = _consume_otp(db, payload.session_token, payload.code)
 
     user = db.query(User).filter(User.phone_number == otp.phone_number).first()
     is_new_user = user is None
@@ -213,3 +215,24 @@ def revoke_session(
         row.revoked_at = datetime.now(timezone.utc)
         db.commit()
     return {"status": "ok"}
+
+
+class ReauthRequest(BaseModel):
+    session_token: str
+    code: str
+
+
+@router.post("/reauth")
+def reauth(
+    payload: ReauthRequest,
+    user: User = Depends(get_current_user),
+    session: UserSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+):
+    otp = _consume_otp(db, payload.session_token, payload.code)
+    if otp.phone_number != user.phone_number:
+        raise HTTPException(status_code=400, detail="Invalid or expired code")
+    return {
+        "reauth_token": create_reauth_token(user.id, session.id),
+        "expires_in": settings.reauth_ttl_seconds,
+    }

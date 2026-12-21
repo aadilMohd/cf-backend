@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     otp_resend_cooldown_seconds: int = 60
     access_token_minutes: int = 15
     refresh_token_days: int = 30
+    reauth_ttl_seconds: int = 300
+    step_up_required: bool = True
     member_invite_ttl_days: int = 7
 
     class Config:

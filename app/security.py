@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -30,6 +30,9 @@ def get_current_session(
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
     except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid Token")
+
+    if payload.get("typ") != "access":
         raise HTTPException(status_code=401, detail="Invalid Token")
 
     try:
@@ -62,3 +65,24 @@ def get_current_user(
     if user is None:
         raise HTTPException(status_code=401, detail="User not found")
     return user
+
+
+def require_recent_auth(
+    x_reauth_token: str | None = Header(default=None),
+    session: UserSession = Depends(get_current_session),
+) -> None:
+    """Demands a fresh OTP confirmation (X-Reauth-Token) for sensitive actions."""
+    if not settings.step_up_required:
+        return
+    if not x_reauth_token:
+        raise HTTPException(status_code=403, detail="reauth_required")
+    try:
+        payload = jwt.decode(x_reauth_token, settings.jwt_secret, algorithms=["HS256"])
+    except jwt.InvalidTokenError:  # includes expired
+        raise HTTPException(status_code=403, detail="reauth_required")
+    if (
+        payload.get("typ") != "reauth"
+        or payload.get("sid") != str(session.id)
+        or payload.get("sub") != str(session.user_id)
+    ):
+        raise HTTPException(status_code=403, detail="reauth_required")

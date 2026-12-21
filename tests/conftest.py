@@ -6,6 +6,7 @@ os.environ.setdefault("JWT_SECRET", "test-secret")
 os.environ.setdefault("OTP_PROVIDER_API_KEY", "test")
 os.environ["ENVIRONMENT"] = "test"
 os.environ["OTP_RESEND_COOLDOWN_SECONDS"] = "0"
+os.environ["STEP_UP_REQUIRED"] = "false"
 
 import uuid
 
