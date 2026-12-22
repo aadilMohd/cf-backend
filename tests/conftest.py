@@ -33,9 +33,7 @@ def _migrate_test_db():
 
 
 @pytest.fixture(autouse=True)
-def _db_rollback():
-    """Run every test inside a transaction that is rolled back afterwards.
-    Route-level db.commit() only releases a savepoint."""
+def db_session():
     conn = engine.connect()
     trans = conn.begin()
     session = Session(bind=conn, join_transaction_mode="create_savepoint")
@@ -44,12 +42,11 @@ def _db_rollback():
         yield session
 
     app.dependency_overrides[get_db] = override_get_db
-    yield
+    yield session
     session.close()
     trans.rollback()
     conn.close()
     app.dependency_overrides.clear()
-
 
 def random_phone():
     """Generates a unique fake Indian-format phone number per test."""
