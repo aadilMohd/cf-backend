@@ -2,10 +2,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.config import settings
 from app.models.models import Business, BusinessInvite, BusinessMember, User
 from app.notifications import send_sms
@@ -69,6 +70,7 @@ def _active_owner_count(db: Session, business_id) -> int:
 async def invite_member(
     business_id: UUID,
     payload: InviteMemberRequest,
+    request: Request,
     _: BusinessMember = Depends(require_permission("members.manage")),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -100,6 +102,12 @@ async def invite_member(
             role=payload.role, invited_by=user.id, expires_at=expires,
         )
         db.add(invite)
+    db.flush()
+    audit.record(
+        db, business_id=business_id, actor_id=user.id, action="member.invite",
+        entity_type="business_invite", entity_id=invite.id,
+        after={"role": payload.role}, request=request,
+    )
     db.commit()
     db.refresh(invite)
 
@@ -132,7 +140,8 @@ def list_pending_invites(
 def cancel_invite(
     business_id: UUID,
     invite_id: UUID,
-    _: BusinessMember = Depends(require_permission("members.manage")),
+    request: Request,
+    member: BusinessMember = Depends(require_permission("members.manage")),
     db: Session = Depends(get_db),
 ):
     invite = db.get(BusinessInvite, invite_id)
@@ -140,6 +149,10 @@ def cancel_invite(
         raise HTTPException(404, "Invite not found")
     invite.status = "cancelled"
     invite.responded_at = datetime.now(timezone.utc)
+    audit.record(
+        db, business_id=business_id, actor_id=member.user_id, action="member.invite_cancel",
+        entity_type="business_invite", entity_id=invite.id, request=request,
+    )
     db.commit()
     return {"status": "ok"}
 
@@ -171,7 +184,8 @@ def change_role(
     business_id: UUID,
     user_id: UUID,
     payload: ChangeRoleRequest,
-    _: BusinessMember = Depends(require_permission("members.manage")),
+    request: Request,
+    admin: BusinessMember = Depends(require_permission("members.manage")),
     db: Session = Depends(get_db),
 ):
     target = get_membership(db, user_id, business_id)
@@ -179,7 +193,14 @@ def change_role(
         raise HTTPException(404, "Member not found")
     if target.role == "owner" and payload.role != "owner" and _active_owner_count(db, business_id) <= 1:
         raise HTTPException(409, "A business needs at least one owner")
+
+    old_role = target.role
     target.role = payload.role
+    audit.record(
+        db, business_id=business_id, actor_id=admin.user_id, action="member.role_change",
+        entity_type="user", entity_id=user_id,
+        before={"role": old_role}, after={"role": payload.role}, request=request,
+    )
     db.commit()
     person = db.get(User, user_id)
     return MemberOut(user_id=person.id, phone_number=person.phone_number, name=person.name,
@@ -190,6 +211,7 @@ def change_role(
 def remove_member(
     business_id: UUID,
     user_id: UUID,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -208,6 +230,12 @@ def remove_member(
         raise HTTPException(409, "A business needs at least one owner")
 
     target.status = "deactivated"
+    audit.record(
+        db, business_id=business_id, actor_id=user.id,
+        action="member.leave" if leaving else "member.remove",
+        entity_type="user", entity_id=target.user_id,
+        before={"status": "active"}, after={"status": "deactivated"}, request=request,
+    )
     db.commit()
     return {"status": "ok"}
 
@@ -247,6 +275,7 @@ def my_invites(user: User = Depends(get_current_user), db: Session = Depends(get
 @router.post("/member-invites/{invite_id}/accept")
 def accept_invite(
     invite_id: UUID,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -266,6 +295,10 @@ def accept_invite(
         ))
     invite.status = "accepted"
     invite.responded_at = datetime.now(timezone.utc)
+    audit.record(
+        db, business_id=invite.business_id, actor_id=user.id, action="member.join",
+        entity_type="user", entity_id=user.id, after={"role": invite.role}, request=request,
+    )
     db.commit()
     return {"status": "ok", "business_id": str(invite.business_id), "role": invite.role}
 
@@ -273,11 +306,16 @@ def accept_invite(
 @router.post("/member-invites/{invite_id}/decline")
 def decline_invite(
     invite_id: UUID,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     invite = _pending_invite_for(db, invite_id, user)
     invite.status = "declined"
     invite.responded_at = datetime.now(timezone.utc)
+    audit.record(
+        db, business_id=invite.business_id, actor_id=user.id, action="member.invite_decline",
+        entity_type="business_invite", entity_id=invite.id, request=request,
+    )
     db.commit()
     return {"status": "ok"}
