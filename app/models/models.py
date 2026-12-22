@@ -1,5 +1,5 @@
 from sqlalchemy import Column, String, DateTime, Date, Integer, func, ForeignKey,UniqueConstraint, Enum as SQLEnum
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 import uuid, enum
 from datetime import datetime
@@ -164,3 +164,22 @@ class BusinessInvite(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     expires_at = Column(DateTime(timezone=True), nullable=False)
     responded_at = Column(DateTime(timezone=True), nullable=True)
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    __table_args__ = (UniqueConstraint("business_id", "seq", name="uq_audit_business_seq"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id = Column(UUID(as_uuid=True), ForeignKey("businesses.id"), nullable=False, index=True)
+    seq = Column(Integer, nullable=False)
+    actor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    action = Column(String, nullable=False)          # e.g. "cheque.cancelled"
+    entity_type = Column(String, nullable=False)     # e.g. "cheque"
+    entity_id = Column(String, nullable=True)
+    before_state = Column(JSONB, nullable=True)
+    after_state = Column(JSONB, nullable=True)
+    ip = Column(String, nullable=True)
+    device = Column(String, nullable=True)
+    prev_hash = Column(String(64), nullable=False)
+    hash = Column(String(64), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)

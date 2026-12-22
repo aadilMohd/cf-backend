@@ -1,0 +1,94 @@
+import hashlib
+import json
+from datetime import timezone
+from uuid import UUID
+
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.clock import utcnow
+from app.models.models import AuditLog
+
+GENESIS_HASH = "0" * 64
+
+
+def compute_hash(
+    *, seq, business_id, actor_id, action, entity_type, entity_id,
+    before_state, after_state, ip, device, created_at, prev_hash,
+) -> str:
+    payload = {
+        "seq": seq,
+        "business_id": str(business_id),
+        "actor_id": str(actor_id) if actor_id else None,
+        "action": action,
+        "entity_type": entity_type,
+        "entity_id": entity_id,
+        "before_state": before_state,
+        "after_state": after_state,
+        "ip": ip,
+        "device": device,
+        "created_at": created_at.astimezone(timezone.utc).isoformat(),
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256((prev_hash + canonical).encode()).hexdigest()
+
+
+def entry_hash(entry: AuditLog) -> str:
+    """Recomputes the hash of a stored entry from its own fields."""
+    return compute_hash(
+        seq=entry.seq, business_id=entry.business_id, actor_id=entry.actor_id,
+        action=entry.action, entity_type=entry.entity_type, entity_id=entry.entity_id,
+        before_state=entry.before_state, after_state=entry.after_state,
+        ip=entry.ip, device=entry.device, created_at=entry.created_at,
+        prev_hash=entry.prev_hash,
+    )
+
+
+def record(
+    db: Session,
+    *,
+    business_id: UUID,
+    actor_id: UUID | None,
+    action: str,
+    entity_type: str,
+    entity_id: str | None = None,
+    before: dict | None = None,
+    after: dict | None = None,
+    ip: str | None = None,
+    device: str | None = None,
+) -> AuditLog:
+    """Appends one entry to the business's chain, in the caller's transaction.
+    The caller commits, so the entry lives or dies with the change it describes."""
+    # One writer at a time per business: the lock is released at commit or rollback.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+               {"key": f"audit:{business_id}"})
+
+    last = (
+        db.query(AuditLog)
+        .filter(AuditLog.business_id == business_id)
+        .order_by(AuditLog.seq.desc())
+        .first()
+    )
+    seq = last.seq + 1 if last else 1
+    prev_hash = last.hash if last else GENESIS_HASH
+    created_at = utcnow()
+    before_state = jsonable_encoder(before) if before is not None else None
+    after_state = jsonable_encoder(after) if after is not None else None
+    entity = str(entity_id) if entity_id is not None else None
+
+    entry = AuditLog(
+        business_id=business_id, seq=seq, actor_id=actor_id, action=action,
+        entity_type=entity_type, entity_id=entity,
+        before_state=before_state, after_state=after_state,
+        ip=ip, device=device, prev_hash=prev_hash, created_at=created_at,
+        hash=compute_hash(
+            seq=seq, business_id=business_id, actor_id=actor_id, action=action,
+            entity_type=entity_type, entity_id=entity,
+            before_state=before_state, after_state=after_state,
+            ip=ip, device=device, created_at=created_at, prev_hash=prev_hash,
+        ),
+    )
+    db.add(entry)
+    db.flush()
+    return entry
