@@ -9,14 +9,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.audit_anchor import run_anchor_job
 from app.config import settings
 from app.models.models import User
 from app.push_notifications import send_push
 from app.remainders import check_and_send_reminders
-from app.routers import auth, businesses, cheques, invites, members, users
+from app.routers import audit_log, auth, businesses, cheques, invites, members, users
 from app.security import get_current_user
 
-scheduler = BackgroundScheduler()
+scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
 
 
 @asynccontextmanager
@@ -25,6 +26,10 @@ async def lifespan(app: FastAPI):
         scheduler.add_job(
             check_and_send_reminders, "interval", hours=1,
             max_instances=1, coalesce=True, id="cheque-reminders", replace_existing=True,
+        )
+        scheduler.add_job(
+            run_anchor_job, "cron", hour=2, minute=0,
+            max_instances=1, coalesce=True, id="audit-anchors", replace_existing=True,
         )
         scheduler.start()
     yield
@@ -75,6 +80,7 @@ app.include_router(cheques.router)
 app.include_router(invites.router)
 app.include_router(businesses.router)
 app.include_router(members.router)
+app.include_router(audit_log.router)
 
 
 @app.get("/")

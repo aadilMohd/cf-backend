@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     member_invite_ttl_days: int = 7
     cors_origins: str = ""
     rate_limit_enabled: bool = True
+    audit_anchor_dir: str = "audit_anchors"
 
     @property
     def cors_origin_list(self) -> list[str]:
