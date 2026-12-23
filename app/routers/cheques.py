@@ -3,10 +3,11 @@ from uuid import UUID
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.crypto_utils import compute_cheque_hash
 from app.models.models import Cheque, ChequeState, Signature, StateTransition, User
 from app.schemas import ChequeCreate, ChequeDetail, ChequeListItem, ChequeOut
@@ -36,6 +37,7 @@ def _load_cheque(db: Session, cheque_id: UUID, business_id: UUID) -> Cheque:
 @router.post("", response_model=ChequeOut)
 def create_cheque(
     payload: ChequeCreate,
+    request: Request,
     db: Session = Depends(get_db),
     active: ActiveBusiness = Depends(require_active_permission("cheque.create")),
 ):
@@ -62,6 +64,16 @@ def create_cheque(
         actor_id=active.user.id,
         reason="Cheque created",
     ))
+    audit.record(
+        db, business_id=active.business_id, actor_id=active.user.id,
+        action="cheque.create", entity_type="cheque", entity_id=cheque.id,
+        after={
+            "state": cheque.current_state.value,
+            "amount_paise": cheque.amount_paise,
+            "payee_business_id": cheque.payee_business_id,
+        },
+        request=request,
+    )
     db.commit()
     db.refresh(cheque)
     return cheque
@@ -71,6 +83,7 @@ def create_cheque(
 def sign_cheque(
     cheque_id: UUID,
     payload: SignRequest,
+    request: Request,
     db: Session = Depends(get_db),
     active: ActiveBusiness = Depends(require_active_permission("cheque.sign")),
 ):
@@ -104,7 +117,8 @@ def sign_cheque(
     ))
 
     try:
-        apply_transition(db, cheque, ChequeState.created, user.id, "Signed")
+        apply_transition(db, cheque, ChequeState.created, user.id, "Signed",
+                         business_id=active.business_id, request=request)
     except InvalidTransition:
         raise HTTPException(400, f"Cannot sign a cheque in state {cheque.current_state.value}")
 
@@ -148,6 +162,7 @@ def list_cheques(
 def cancel_cheque(
     cheque_id: UUID,
     payload: CancelRequest,
+    request: Request,
     db: Session = Depends(get_db),
     active: ActiveBusiness = Depends(require_active_permission("cheque.cancel")),
 ):
@@ -156,7 +171,8 @@ def cancel_cheque(
         raise HTTPException(403, "Only the drawer can cancel this cheque")
 
     try:
-        apply_transition(db, cheque, ChequeState.cancelled, active.user.id, payload.reason)
+        apply_transition(db, cheque, ChequeState.cancelled, active.user.id, payload.reason,
+                         business_id=active.business_id, request=request)
     except InvalidTransition:
         raise HTTPException(400, f"Cannot cancel a cheque in state {cheque.current_state.value}")
 
@@ -201,6 +217,7 @@ def get_cheque_detail(
 @router.post("/{cheque_id}/encash", response_model=ChequeOut)
 def encash_cheque(
     cheque_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     active: ActiveBusiness = Depends(require_active_permission("cheque.encash")),
 ):
@@ -210,7 +227,8 @@ def encash_cheque(
 
     try:
         apply_transition(db, cheque, ChequeState.encashed, active.user.id,
-                         "Marked as encashed by payee")
+                         "Marked as encashed by payee",
+                         business_id=active.business_id, request=request)
     except InvalidTransition:
         raise HTTPException(400, f"Cannot encash a cheque in state {cheque.current_state.value}")
 

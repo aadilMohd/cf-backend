@@ -3,6 +3,7 @@ import json
 from datetime import timezone
 from uuid import UUID
 
+from fastapi import Request
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -45,6 +46,14 @@ def entry_hash(entry: AuditLog) -> str:
     )
 
 
+def client_context(request: Request | None) -> tuple[str | None, str | None]:
+    if request is None:
+        return None, None
+    ip = request.client.host if request.client else None
+    device = (request.headers.get("user-agent") or "")[:200] or None
+    return ip, device
+
+
 def record(
     db: Session,
     *,
@@ -52,14 +61,18 @@ def record(
     actor_id: UUID | None,
     action: str,
     entity_type: str,
-    entity_id: str | None = None,
+    entity_id=None,
     before: dict | None = None,
     after: dict | None = None,
     ip: str | None = None,
     device: str | None = None,
+    request: Request | None = None,
 ) -> AuditLog:
     """Appends one entry to the business's chain, in the caller's transaction.
     The caller commits, so the entry lives or dies with the change it describes."""
+    if request is not None and ip is None and device is None:
+        ip, device = client_context(request)
+
     # One writer at a time per business: the lock is released at commit or rollback.
     db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
                {"key": f"audit:{business_id}"})

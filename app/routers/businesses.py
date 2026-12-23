@@ -1,17 +1,19 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.business_schemas import BusinessCreate, BusinessOut, BusinessUpdate
 from app.models.models import Business, BusinessMember, User
-from app.security import get_current_user, get_db
 from app.permissions import require_permission
+from app.security import get_current_user, get_db
 
 router = APIRouter(prefix="/businesses", tags=["businesses"])
 
 NON_NULLABLE = {"legal_name", "invoice_prefix", "default_terms_days"}
+
 
 def _out(business: Business, role: str) -> BusinessOut:
     out = BusinessOut.model_validate(business)
@@ -34,6 +36,7 @@ def my_businesses(user: User = Depends(get_current_user), db: Session = Depends(
 @router.post("", response_model=BusinessOut, status_code=201)
 def create_business(
     payload: BusinessCreate,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -48,6 +51,12 @@ def create_business(
     try:
         db.flush()
         db.add(BusinessMember(business_id=business.id, user_id=user.id, role="owner"))
+        audit.record(
+            db, business_id=business.id, actor_id=user.id, action="business.create",
+            entity_type="business", entity_id=business.id,
+            after={"legal_name": business.legal_name, "gstin": business.gstin},
+            request=request,
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -69,6 +78,7 @@ def get_business(
 def update_business(
     business_id: UUID,
     payload: BusinessUpdate,
+    request: Request,
     member: BusinessMember = Depends(require_permission("business.edit")),
     db: Session = Depends(get_db),
 ):
@@ -85,12 +95,18 @@ def update_business(
             raise HTTPException(409, "A business with this GSTIN already exists")
         data.setdefault("pan", data["gstin"][2:12])
 
+    before = {k: getattr(business, k) for k in data}
     for key, value in data.items():
         setattr(business, key, value)
     if business.gstin and business.pan and business.pan != business.gstin[2:12]:
         db.rollback()
         raise HTTPException(422, "PAN does not match GSTIN")
 
+    audit.record(
+        db, business_id=business_id, actor_id=member.user_id, action="business.update",
+        entity_type="business", entity_id=business_id,
+        before=before, after=data, request=request,
+    )
     try:
         db.commit()
     except IntegrityError:
