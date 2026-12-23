@@ -6,7 +6,7 @@ from sqlalchemy.exc import DBAPIError
 
 from conftest import business_id, second_business
 from app import audit
-
+from app.models.models import AuditLog
 
 def _add(db, bid, actor, n):
     return audit.record(
