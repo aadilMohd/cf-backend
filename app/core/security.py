@@ -6,7 +6,7 @@ from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.models import User, UserSession
 

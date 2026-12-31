@@ -1,7 +1,7 @@
 from conftest import client, random_phone, register_user, auth_header
 from datetime import datetime, timedelta, timezone
 import jwt
-from app.config import settings
+from app.core.config import settings
 
 
 def test_verify_returns_refresh_token():

@@ -2,7 +2,7 @@ from uuid import UUID
 
 from conftest import auth_header, business_id, client, join_business, random_phone, register_user
 from test_cheques import create_cheque
-from app import audit
+from app.services.audit import audit
 from app.models.models import AuditLog
 
 

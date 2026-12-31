@@ -9,7 +9,7 @@ def test_invite_sent_then_rate_limited(drawer, monkeypatch):
         sent.append((phone, message))
         return True
 
-    monkeypatch.setattr("app.routers.invites.send_sms", fake_sms)
+    monkeypatch.setattr("app.api.routers.invites.send_sms", fake_sms)
 
     cheque = create_cheque(drawer, random_phone()).json()
     body = {"cheque_id": cheque["id"]}

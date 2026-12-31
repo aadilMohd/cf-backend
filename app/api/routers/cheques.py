@@ -7,13 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app import audit
-from app.crypto_utils import compute_cheque_hash
+from app.services.audit import audit
+from app.services.crypto.crypto_utils import compute_cheque_hash
 from app.models.models import Cheque, ChequeState, Signature, StateTransition, User
-from app.schemas import ChequeCreate, ChequeDetail, ChequeListItem, ChequeOut
-from app.security import get_db, require_recent_auth
-from app.state_transition import InvalidTransition, apply_transition
-from app.tenancy import ActiveBusiness, first_business_id, require_active_permission
+from app.schemas.schemas import ChequeCreate, ChequeDetail, ChequeListItem, ChequeOut
+from app.core.security import get_db, require_recent_auth
+from app.services.cheques.state_transition import InvalidTransition, apply_transition
+from app.core.tenancy import ActiveBusiness, first_business_id, require_active_permission
 
 router = APIRouter(prefix="/cheques", tags=["cheques"])
 

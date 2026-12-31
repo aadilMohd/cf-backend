@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import audit
-from app.business_schemas import BusinessCreate, BusinessOut, BusinessUpdate
+from app.services.audit import audit
+from app.schemas.business_schemas import BusinessCreate, BusinessOut, BusinessUpdate
 from app.models.models import Business, BusinessMember, User
-from app.permissions import require_permission
-from app.security import get_current_user, get_db
+from app.core.permissions import require_permission
+from app.core.security import get_current_user, get_db
 
 router = APIRouter(prefix="/businesses", tags=["businesses"])
 

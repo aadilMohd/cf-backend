@@ -1,5 +1,5 @@
 import httpx
-from app.config import settings
+from app.core.config import settings
 
 async def send_sms(phone_number: str, message: str) -> bool:
     """Sends an SMS via the configured OTP provider's general send API.

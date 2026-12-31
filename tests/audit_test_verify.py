@@ -5,7 +5,8 @@ from sqlalchemy import text
 
 from conftest import auth_header, business_id, client, join_business, random_phone, register_user
 from test_audit import _add
-from app import audit, audit_anchor
+from app.services.audit import audit
+from app.services.audit import audit_anchor
 from app.models.models import AuditAnchor
 
 

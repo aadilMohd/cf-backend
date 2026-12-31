@@ -9,13 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.business_service import create_personal_business
-from app.config import settings
+from app.services.business.business_service import create_personal_business
+from app.core.config import settings
 from app.models.models import OtpCode, User, UserSession
-from app.security import get_current_session, get_current_user, get_db
-from app.state_transition import resolve_pending_cheques_for_user
-from app.tokens import create_reauth_token, hash_refresh, start_session, token_response
-from app.ratelimit import rate_limit
+from app.core.security import get_current_session, get_current_user, get_db
+from app.services.cheques.state_transition import resolve_pending_cheques_for_user
+from app.core.tokens import create_reauth_token, hash_refresh, start_session, token_response
+from app.core.ratelimit import rate_limit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

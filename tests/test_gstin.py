@@ -1,4 +1,4 @@
-from app.gstin import gstin_checksum_char, is_valid_gstin, is_valid_pan
+from app.services.business.gstin import gstin_checksum_char, is_valid_gstin, is_valid_pan
 
 
 def test_known_real_gstins_validate():
