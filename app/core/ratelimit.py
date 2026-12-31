@@ -3,7 +3,7 @@ from collections import defaultdict, deque
 
 from fastapi import HTTPException, Request
 
-from app.config import settings
+from app.core.config import settings
 
 _hits: dict[tuple[str, str], deque] = defaultdict(deque)
 

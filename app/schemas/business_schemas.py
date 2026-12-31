@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.gstin import is_valid_gstin, is_valid_pan
+from app.services.business.gstin import is_valid_gstin, is_valid_pan
 
 
 class _BusinessBase(BaseModel):

@@ -1,7 +1,7 @@
 import pytest
 
 from conftest import client, auth_header, random_phone, register_user
-from app.config import settings
+from app.core.config import settings
 
 
 @pytest.fixture(autouse=True)
@@ -12,7 +12,7 @@ def stub_sms(monkeypatch):
         sent.append((phone, message))
         return True
 
-    monkeypatch.setattr("app.routers.members.send_sms", fake_sms)
+    monkeypatch.setattr("app.api.routers.members.send_sms", fake_sms)
     return sent
 
 

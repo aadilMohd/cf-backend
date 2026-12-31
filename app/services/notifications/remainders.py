@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from app.core.database import SessionLocal
 from app.models.models import Cheque, ChequeState, Reminder
-from app.push_notifications import send_push
+from app.services.notifications.push_notifications import send_push
 
 logger = logging.getLogger(__name__)
 

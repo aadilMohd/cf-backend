@@ -1,4 +1,4 @@
-from app import audit
+from app.services.audit import audit
 from app.models.models import Business, BusinessMember, User
 
 

@@ -2,9 +2,9 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app import audit
+from app.services.audit import audit
 from app.models.models import Business, Cheque, ChequeState, Invite, StateTransition, User
-from app.state_machine import InvalidTransition, StateMachine
+from app.services.cheques.state_machine import InvalidTransition, StateMachine
 
 CHEQUE_MACHINE = StateMachine("cheque", {
     ChequeState.pending_registration: {ChequeState.draft, ChequeState.cancelled},

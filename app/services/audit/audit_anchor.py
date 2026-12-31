@@ -5,8 +5,8 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app import audit
-from app.config import settings
+from app.services.audit import audit
+from app.core.config import settings
 from app.core.clock import utcnow
 from app.core.database import SessionLocal
 from app.models.models import AuditAnchor, AuditLog

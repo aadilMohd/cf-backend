@@ -5,8 +5,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from app.models.models import User
-from app.schemas import UserSearchResult
-from app.security import get_current_user, get_db
+from app.schemas.schemas import UserSearchResult
+from app.core.security import get_current_user, get_db
 
 
 class PublicKeyUpload(BaseModel):

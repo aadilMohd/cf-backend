@@ -6,12 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import audit
-from app.config import settings
+from app.services.audit import audit
+from app.core.config import settings
 from app.models.models import Business, BusinessInvite, BusinessMember, User
-from app.notifications import send_sms
-from app.permissions import PERMISSIONS, get_membership, require_permission
-from app.security import get_current_user, get_db
+from app.services.notifications.notifications import send_sms
+from app.core.permissions import PERMISSIONS, get_membership, require_permission
+from app.core.security import get_current_user, get_db
 
 router = APIRouter(tags=["members"])
 

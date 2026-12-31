@@ -5,8 +5,8 @@ from pydantic import ValidationError
 
 from conftest import client, auth_header, random_phone, register_user
 from test_cheques import create_cheque
-from app import ratelimit
-from app.config import Settings, settings
+from app.core import ratelimit
+from app.core.config import Settings, settings
 
 BASE = dict(database_url="postgresql://x:x@127.0.0.1/x", otp_provider_api_key="x")
 

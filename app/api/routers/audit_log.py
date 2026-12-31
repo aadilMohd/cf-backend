@@ -6,10 +6,10 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app import audit
+from app.services.audit import audit
 from app.models.models import AuditLog, BusinessMember, User
-from app.permissions import require_permission
-from app.security import get_db
+from app.core.permissions import require_permission
+from app.core.security import get_db
 
 router = APIRouter(tags=["audit"])
 

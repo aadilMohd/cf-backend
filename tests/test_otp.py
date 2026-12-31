@@ -1,5 +1,5 @@
 from conftest import client, random_phone
-from app.config import settings
+from app.core.config import settings
 
 
 def _request(phone):

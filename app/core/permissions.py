@@ -4,7 +4,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.models.models import BusinessMember, User
-from app.security import get_current_user, get_db
+from app.core.security import get_current_user, get_db
 
 ROLES = ("owner", "manager", "accountant", "staff")
 

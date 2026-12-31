@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import engine
 from app.main import app
-from app.security import get_db
+from app.core.security import get_db
 
 client = TestClient(app)
 
@@ -120,8 +120,8 @@ def _no_sms(monkeypatch):
     async def fake_sms(phone, message):
         return True
 
-    monkeypatch.setattr("app.routers.invites.send_sms", fake_sms)
-    monkeypatch.setattr("app.routers.members.send_sms", fake_sms)
+    monkeypatch.setattr("app.api.routers.invites.send_sms", fake_sms)
+    monkeypatch.setattr("app.api.routers.members.send_sms", fake_sms)
 
 
 def business_id(user):

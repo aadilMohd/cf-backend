@@ -5,8 +5,8 @@ from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app.models.models import Business, BusinessMember, User
-from app.permissions import PERMISSIONS
-from app.security import get_current_user, get_db
+from app.core.permissions import PERMISSIONS
+from app.core.security import get_current_user, get_db
 
 
 @dataclass
